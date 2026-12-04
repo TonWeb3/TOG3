@@ -3,8 +3,8 @@
   "paper_balance_usd": 1000.0,
   "private_key": "",
   "auth": {
-    "username": "admin",
-    "password": "AHI2027"
+    "username": "dpapi:AQAAANCMnd8BFdERjHoAwE/Cl+sBAAAARTVDqclemEaQP+mkXFDPagAAAAAwAAAAUABvAGwAeQBtAGEAcgBrAGUAdABCAG8AdABQAHIAaQB2AGEAdABlAEsAZQB5AAAAEGYAAAABAAAgAAAAJ+y067EV66MEb29IHesuonjvdHLVtBhNsOCXl3ChhS0AAAAADoAAAAACAAAgAAAA24E5wsR1KkF2opVYrxzadIljAimFqcbwpAtqz9SxHAYQAAAAEQ3Gb3ipyuv1duJWKumt4kAAAABuN+Yux64sniygsr0oJZPjd5KJatIXWpleR29uIopy/BmlLA2UHx0sEK9237cyKWmnPY2O6nj7HTdWLODvUSPc",
+    "password": "scrypt:C46nUxuA5DBgbnmynTER7g==:6geZZuphg6OA2krOAt2ulceyF4AllwhCG4rLFjIUsyk="
   },
   "live": {
     "funder_address": "",

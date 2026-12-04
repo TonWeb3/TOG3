@@ -2079,7 +2079,25 @@ async def post_settings(new_settings: Dict[str, Any]):
     return {"status": "ok"}
 
 @app.post("/api/setup-wallet")
-async def setup_wallet():
+async def setup_wallet(body: Optional[Dict[str, Any]] = None):
+    body = body or {}
+    pk = body.get("private_key")
+    if pk and "..." not in str(pk):
+        from bot.config import normalize_private_key
+        try:
+            settings.PRIVATE_KEY = normalize_private_key(str(pk))
+        except Exception:
+            pass
+    rk = body.get("relayer_api_key")
+    if rk and "..." not in str(rk):
+        settings.RELAYER_API_KEY = str(rk).strip()
+    ak = body.get("alchemy_api_key")
+    if ak and "..." not in str(ak):
+        settings.ALCHEMY_API_KEY = str(ak).strip()
+    fa = body.get("funder_address")
+    if fa is not None and "..." not in str(fa):
+        from bot.config import normalize_funder_address
+        settings.FUNDER_ADDRESS = normalize_funder_address(str(fa))
     clob_trader.reset()
     polybolt_feed.wake()
     try:
@@ -2091,37 +2109,116 @@ async def setup_wallet():
                 log_message(f"Wallet setup complete ({result.get('approvals', 0)} approvals)")
         else:
             log_message(f"Wallet setup failed: {result.get('error')}")
-        return result
     except Exception as e:
         log_message(f"Wallet setup error: {e}")
-        return {"ok": False, "error": str(e)}
+        result = {"ok": False, "error": str(e)}
+
+    eoa_addr = clob_trader.get_eoa_address() if clob_trader else None
+    result["eoa"] = eoa_addr
+    result["funder"] = (clob_trader.get_funder_address() if clob_trader else None) or eoa_addr
+    return result
 
 @app.post("/api/test-connection")
-async def test_connection():
+async def test_connection(body: Optional[Dict[str, Any]] = None):
+    body = body or {}
+    pk = body.get("private_key")
+    if pk and "..." not in str(pk):
+        from bot.config import normalize_private_key
+        try:
+            settings.PRIVATE_KEY = normalize_private_key(str(pk))
+        except Exception:
+            pass
+    rk = body.get("relayer_api_key")
+    if rk and "..." not in str(rk):
+        settings.RELAYER_API_KEY = str(rk).strip()
+    ak = body.get("alchemy_api_key")
+    if ak and "..." not in str(ak):
+        settings.ALCHEMY_API_KEY = str(ak).strip()
+    fa = body.get("funder_address")
+    if fa is not None and "..." not in str(fa):
+        from bot.config import normalize_funder_address
+        settings.FUNDER_ADDRESS = normalize_funder_address(str(fa))
+
+    # Persist tested credentials (with encrypted private key) so they survive restarts
+    cfg_file = CONFIG_PATH if os.path.exists(CONFIG_PATH) else "config.json"
+    try:
+        cfg = {}
+        if os.path.exists(cfg_file):
+            with open(cfg_file, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+        changed = False
+        if pk and "..." not in str(pk) and settings.PRIVATE_KEY:
+            from bot.config import encrypt_private_key as _enc_pk
+            cfg["private_key"] = _enc_pk(settings.PRIVATE_KEY)
+            changed = True
+        if rk and "..." not in str(rk):
+            cfg.setdefault("live", {})["relayer_api_key"] = settings.RELAYER_API_KEY
+            cfg.setdefault("relayer", {})["api_key"] = settings.RELAYER_API_KEY
+            changed = True
+        if ak and "..." not in str(ak):
+            cfg.setdefault("live", {})["alchemy_api_key"] = settings.ALCHEMY_API_KEY
+            cfg.setdefault("chainlink", {})["alchemy_api_key"] = settings.ALCHEMY_API_KEY
+            changed = True
+        if fa is not None and "..." not in str(fa):
+            cfg.setdefault("live", {})["funder_address"] = settings.FUNDER_ADDRESS
+            changed = True
+        if changed:
+            tmp_cfg = cfg_file + ".tmp"
+            with open(tmp_cfg, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, indent=2)
+            os.replace(tmp_cfg, cfg_file)
+    except Exception as e:
+        print(f"Warning: Failed to persist keys in test_connection: {e}")
+
     clob_trader.reset()
     polybolt_feed.wake()
     try:
         result = await asyncio.to_thread(clob_trader.test_connection)
         if result.get("ok"):
             log_message(f"Connection OK — EOA {result.get('eoa')}, trading from "
-                        f"{result.get('funder')} (sig type {result.get('chosen_signature_type')})")
+                        f"{result.get('funder')} (sig type {result.get('chosen_signature_type')}, "
+                        f"{result.get('wallet_source') or 'auto'})")
+            if result.get("wallet_warning"):
+                log_message(result["wallet_warning"])
         else:
             log_message(f"Connection test failed: {result.get('error')}")
-        return result
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        result = {"ok": False, "error": str(e)}
+
+    if not result.get("eoa") and settings.PRIVATE_KEY:
+        eoa_addr = clob_trader.get_eoa_address() if clob_trader else None
+        if eoa_addr:
+            result["eoa"] = eoa_addr
+    return result
 
 @app.post("/api/enable-auto-redeem")
-async def enable_auto_redeem():
+async def enable_auto_redeem(body: Optional[Dict[str, Any]] = None):
+    body = body or {}
+    pk = body.get("private_key")
+    if pk and "..." not in str(pk):
+        from bot.config import normalize_private_key
+        try:
+            settings.PRIVATE_KEY = normalize_private_key(str(pk))
+        except Exception:
+            pass
+    rk = body.get("relayer_api_key")
+    if rk and "..." not in str(rk):
+        settings.RELAYER_API_KEY = str(rk).strip()
+    ak = body.get("alchemy_api_key")
+    if ak and "..." not in str(ak):
+        settings.ALCHEMY_API_KEY = str(ak).strip()
     clob_trader.reset()
     polybolt_feed.wake()
     try:
         result = await asyncio.to_thread(clob_trader.enable_auto_redeem)
         log_message("Auto-redeem enabled" if result.get("ok")
                     else f"Auto-redeem failed: {result.get('error')}")
-        return result
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        result = {"ok": False, "error": str(e)}
+    eoa_addr = clob_trader.get_eoa_address() if clob_trader else None
+    result["eoa"] = eoa_addr
+    result["funder"] = (clob_trader.get_funder_address() if clob_trader else None) or eoa_addr
+    return result
 
 @app.get("/api/telegram-subscribers")
 async def get_telegram_subscribers():

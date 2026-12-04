@@ -251,16 +251,28 @@
                         </p>
                     </div>
                     <div class="pt-2 flex flex-col sm:flex-row gap-3">
-                        <button type="button" @click="testConnection" :disabled="walletBusy"
-                                class="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold py-2 px-5 rounded-lg transition text-sm">
+                        <button type="button" @click="testConnection()" :disabled="walletBusy === 'test'"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer text-white font-bold py-2.5 px-5 rounded-lg transition text-sm">
+                            <svg x-show="walletBusy === 'test'" class="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                            </svg>
                             <span x-text="walletBusy === 'test' ? 'Checking…' : 'Test Connection'"></span>
                         </button>
-                        <button type="button" @click="setupWallet" :disabled="walletBusy"
-                                class="w-full sm:w-auto bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-bold py-2 px-5 rounded-lg transition text-sm">
+                        <button type="button" @click="setupWallet()" :disabled="walletBusy === 'setup'"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer text-white font-bold py-2.5 px-5 rounded-lg transition text-sm">
+                            <svg x-show="walletBusy === 'setup'" class="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                            </svg>
                             <span x-text="walletBusy === 'setup' ? 'Setting up… (~30s)' : 'Setup Wallet (gasless)'"></span>
                         </button>
-                        <button type="button" @click="enableAutoRedeem" :disabled="walletBusy"
-                                class="w-full sm:w-auto bg-gray-700 hover:bg-gray-600 disabled:opacity-50 text-white font-bold py-2 px-5 rounded-lg transition text-sm">
+                        <button type="button" @click="enableAutoRedeem()" :disabled="walletBusy === 'redeem'"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer text-white font-bold py-2.5 px-5 rounded-lg transition text-sm">
+                            <svg x-show="walletBusy === 'redeem'" class="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                            </svg>
                             <span x-text="walletBusy === 'redeem' ? 'Enabling…' : 'Enable Auto-Redeem'"></span>
                         </button>
                     </div>
@@ -378,12 +390,70 @@
                 </div>
 
                 <div class="flex justify-end gap-2 p-5 border-t border-gray-700">
-                    <button type="button" @click="testConnection()" :disabled="walletBusy"
+                    <button type="button" @click="testConnection()" :disabled="walletBusy === 'test'"
                             class="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold py-2 px-5 rounded-lg transition text-sm">
                         <span x-text="walletBusy === 'test' ? 'Checking…' : 'Re-check'"></span>
                     </button>
                     <button type="button" @click="walletModal = false"
                             class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-5 rounded-lg transition text-sm">Close</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── Action popup (Setup Wallet & Enable Auto-Redeem) ──────────────── -->
+        <div x-show="actionModal.show" x-transition.opacity @keydown.escape.window="actionModal.show = false"
+             class="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto bg-black/75"
+             role="dialog" aria-modal="true">
+            <div class="absolute inset-0" @click="actionModal.show = false"></div>
+            <div class="relative bg-gray-800 border border-gray-700 rounded-xl shadow-2xl w-full max-w-md p-6 text-center z-10">
+                <button type="button" @click="actionModal.show = false"
+                        class="absolute top-4 right-4 text-gray-400 hover:text-white w-8 h-8 rounded-lg hover:bg-gray-700 transition text-xl leading-none">&times;</button>
+                <div class="mx-auto flex items-center justify-center h-14 w-14 rounded-full mb-4"
+                     :class="actionModal.loading ? 'bg-blue-900/40 text-blue-400' : (actionModal.success ? 'bg-emerald-900/40 text-emerald-400' : 'bg-red-900/40 text-red-400')">
+                    <template x-if="actionModal.loading">
+                        <svg class="animate-spin h-8 w-8" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                        </svg>
+                    </template>
+                    <template x-if="!actionModal.loading && actionModal.success">
+                        <svg class="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                        </svg>
+                    </template>
+                    <template x-if="!actionModal.loading && !actionModal.success">
+                        <svg class="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </template>
+                </div>
+                <h3 class="text-xl font-bold text-white mb-2" x-text="actionModal.title"></h3>
+                <p class="text-sm font-semibold mb-2"
+                   :class="actionModal.loading ? 'text-blue-300' : (actionModal.success ? 'text-emerald-300' : 'text-red-300')"
+                   x-text="actionModal.message"></p>
+                <p class="text-xs text-gray-400 mb-4 leading-relaxed break-words" x-text="actionModal.detail"></p>
+                <template x-if="actionModal.wallet">
+                    <div class="mb-5 bg-gray-900/90 border border-gray-700/80 rounded-lg p-2.5 text-left">
+                        <p class="text-[10px] uppercase font-bold tracking-wider text-gray-400 mb-1">Target Wallet Address</p>
+                        <div class="flex items-center gap-2">
+                            <span class="flex-1 font-mono text-xs text-gray-200 break-all" x-text="actionModal.wallet"></span>
+                            <button type="button" @click="copyAddr(actionModal.wallet)"
+                                    class="shrink-0 bg-gray-700 hover:bg-blue-600 text-white text-[10px] font-bold uppercase px-2 py-1 rounded transition"
+                                    x-text="copied === actionModal.wallet ? 'Copied' : 'Copy'"></button>
+                        </div>
+                    </div>
+                </template>
+                <div class="flex justify-center gap-3">
+                    <button type="button" @click="actionModal.show = false"
+                            class="w-full bg-gray-700 hover:bg-gray-600 text-white font-bold py-2.5 px-6 rounded-lg transition text-sm">
+                        Dismiss
+                    </button>
+                    <template x-if="!actionModal.loading && actionModal.success">
+                        <button type="button" @click="actionModal.show = false; testConnection()"
+                                class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 px-6 rounded-lg transition text-sm">
+                            View Wallets
+                        </button>
+                    </template>
                 </div>
             </div>
         </div>
@@ -416,6 +486,7 @@
                 walletError: '',
                 relayerKeySet: false,
                 copied: '',
+                actionModal: { show: false, title: '', loading: false, success: false, message: '', detail: '', wallet: '' },
                 tgBusy: false,
                 tgSubs: [],
                 tgSubsBusy: false,
@@ -506,11 +577,19 @@
                     this.walletError = '';
                     this.copied = '';
                     try {
-                        const data = await (await fetch('/api/test-connection', { method: 'POST' })).json();
-                        // The EOA is derived locally from the key, so the server returns it
-                        // even when the chain read fails. Keep it — a failed check is exactly
-                        // when you want to see which key you are actually using.
-                        this.eoa = data.eoa || '';
+                        const payload = {
+                            private_key: this.form.private_key,
+                            relayer_api_key: this.form.live?.relayer_api_key || '',
+                            alchemy_api_key: this.form.live?.alchemy_api_key || '',
+                            funder_address: (this.form.live?.funder_address || '').trim()
+                        };
+                        const resp = await fetch('/api/test-connection', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                        const data = await resp.json();
+                        this.eoa = data.eoa || this.eoa || '';
                         this.relayerKeySet = !!data.relayer_key_set;
                         if (data.ok) {
                             this.wallets = data.wallets || [];
@@ -518,28 +597,28 @@
                             this.flash("Connected. Trading from " + this.labelFor(data.chosen_signature_type)
                                 + (data.relayer_key_set ? "" : " (no relayer key set)"), 'success');
                         } else {
-                            this.wallets = [];
-                            this.chosenFunder = '';
-                            this.walletError = data.error || 'unknown error';
+                            this.wallets = data.wallets || [];
+                            this.chosenFunder = data.funder || '';
+                            this.walletError = data.error || ('HTTP ' + resp.status);
                             this.flash("Connection failed: " + this.walletError, 'error');
                         }
                     } catch (e) {
                         this.walletError = 'The request to the bot failed — is it still running?';
                         this.flash("Connection request failed", 'error');
+                    } finally {
+                        this.walletBusy = '';
                     }
-                    this.walletBusy = '';
                 },
                 async copyAddr(addr) {
                     if (!addr) return;
                     try {
                         await navigator.clipboard.writeText(addr);
                     } catch (e) {
-                        // clipboard API needs a secure context; fall back to a temp input
                         const el = document.createElement('input');
                         el.value = addr;
                         document.body.appendChild(el);
                         el.select();
-                        try { document.execCommand('copy'); } catch (e2) { /* nothing else to try */ }
+                        try { document.execCommand('copy'); } catch (e2) { }
                         document.body.removeChild(el);
                     }
                     this.copied = addr;
@@ -547,31 +626,118 @@
                 },
                 async setupWallet() {
                     this.walletBusy = 'setup';
-                    this.flash("Setting up the deposit wallet on-chain… (~30s)", 'success');
+                    this.actionModal = {
+                        show: true,
+                        title: 'Setup Wallet (Gasless)',
+                        loading: true,
+                        success: false,
+                        message: 'Interacting with Polymarket Relayer…',
+                        detail: 'Deploying deposit wallet & setting Polygon token approvals. This may take ~15-30s.',
+                        wallet: this.chosenFunder || this.eoa || 'Deriving from entered key…'
+                    };
                     try {
-                        const data = await (await fetch('/api/setup-wallet', { method: 'POST' })).json();
+                        const payload = {
+                            private_key: this.form.private_key,
+                            relayer_api_key: this.form.live?.relayer_api_key || '',
+                            alchemy_api_key: this.form.live?.alchemy_api_key || '',
+                            funder_address: (this.form.live?.funder_address || '').trim()
+                        };
+                        const resp = await fetch('/api/setup-wallet', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                        const data = await resp.json();
+                        if (data.eoa) this.eoa = data.eoa;
+                        if (data.funder) this.chosenFunder = data.funder;
+                        this.actionModal.loading = false;
+                        this.actionModal.wallet = data.funder || data.eoa || this.eoa || '';
                         if (data.ok) {
-                            this.flash(data.skipped ? "Already set up this session."
-                                : ("Wallet ready (" + (data.approvals || 0) + " approvals)."), 'success');
+                            this.actionModal.success = true;
+                            this.actionModal.message = data.skipped ? 'Wallet Already Set Up' : 'Wallet Setup Complete!';
+                            this.actionModal.detail = data.skipped
+                                ? 'Your deposit wallet has already been deployed and approved for trading.'
+                                : ('Successfully deployed deposit wallet and granted ' + (data.approvals || 0) + ' token approval(s).');
+                            this.flash(this.actionModal.message, 'success');
                         } else {
-                            this.flash("Setup failed: " + (data.error === 'missing_relayer_api_key'
-                                ? 'no relayer API key set' : (data.error || 'unknown')), 'error');
+                            this.actionModal.success = false;
+                            if (data.error === 'missing_relayer_api_key') {
+                                this.actionModal.message = 'Missing Relayer API Key';
+                                this.actionModal.detail = 'Enter your Polymarket Relayer API Key above to sponsor gasless wallet deployment and approvals.';
+                            } else if (data.error === 'missing_private_key') {
+                                this.actionModal.message = 'Missing Private Key';
+                                this.actionModal.detail = 'Enter your Private Key or Seed Phrase in the field above first.';
+                            } else {
+                                this.actionModal.message = 'Setup Failed';
+                                this.actionModal.detail = data.error || ('HTTP ' + resp.status);
+                            }
+                            this.flash("Setup failed: " + (data.error || 'unknown'), 'error');
                         }
                     } catch (e) {
+                        this.actionModal.loading = false;
+                        this.actionModal.success = false;
+                        this.actionModal.message = 'Request Error';
+                        this.actionModal.detail = 'Failed to reach the bot server.';
                         this.flash("Setup request failed", 'error');
+                    } finally {
+                        this.walletBusy = '';
                     }
-                    this.walletBusy = '';
                 },
                 async enableAutoRedeem() {
                     this.walletBusy = 'redeem';
+                    this.actionModal = {
+                        show: true,
+                        title: 'Enable Auto-Redeem',
+                        loading: true,
+                        success: false,
+                        message: 'Enabling Auto-Redeem on Polymarket…',
+                        detail: 'Registering automatic CTF token redemption with the Polymarket relayer.',
+                        wallet: this.chosenFunder || this.eoa || ''
+                    };
                     try {
-                        const data = await (await fetch('/api/enable-auto-redeem', { method: 'POST' })).json();
-                        this.flash(data.ok ? "Auto-redeem enabled."
-                            : ("Auto-redeem failed: " + (data.error || 'unknown')), data.ok ? 'success' : 'error');
+                        const payload = {
+                            private_key: this.form.private_key,
+                            relayer_api_key: this.form.live?.relayer_api_key || '',
+                            alchemy_api_key: this.form.live?.alchemy_api_key || ''
+                        };
+                        const resp = await fetch('/api/enable-auto-redeem', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                        const data = await resp.json();
+                        if (data.eoa) this.eoa = data.eoa;
+                        if (data.funder) this.chosenFunder = data.funder;
+                        this.actionModal.loading = false;
+                        this.actionModal.wallet = data.funder || data.eoa || this.eoa || '';
+                        if (data.ok) {
+                            this.actionModal.success = true;
+                            this.actionModal.message = 'Auto-Redeem Enabled!';
+                            this.actionModal.detail = 'Winning positions will be automatically redeemed into pUSD.';
+                            this.flash("Auto-redeem enabled.", 'success');
+                        } else {
+                            this.actionModal.success = false;
+                            if (data.error === 'auto_redeem_unsupported') {
+                                this.actionModal.message = 'Auto-Redeem Unsupported by Relayer';
+                                this.actionModal.detail = 'The relayer does not support native auto-redeem for this wallet type, but the bot still redeems wins automatically on settlement.';
+                            } else if (data.error === 'missing_private_key') {
+                                this.actionModal.message = 'Missing Private Key';
+                                this.actionModal.detail = 'Enter your Private Key or Seed Phrase in the field above first.';
+                            } else {
+                                this.actionModal.message = 'Auto-Redeem Failed';
+                                this.actionModal.detail = data.error || ('HTTP ' + resp.status);
+                            }
+                            this.flash("Auto-redeem failed: " + (data.error || 'unknown'), 'error');
+                        }
                     } catch (e) {
+                        this.actionModal.loading = false;
+                        this.actionModal.success = false;
+                        this.actionModal.message = 'Request Error';
+                        this.actionModal.detail = 'Failed to reach the bot server.';
                         this.flash("Auto-redeem request failed", 'error');
+                    } finally {
+                        this.walletBusy = '';
                     }
-                    this.walletBusy = '';
                 },
                 flash(msg, type) {
                     this.message = msg;
