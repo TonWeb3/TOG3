@@ -34,7 +34,7 @@ TELEGRAM_SUBS_PATH = "telegram_subscribers.json"
 _ws_clients = set()
 
 # ── Event-driven early entries & wakeups ───────────────────────────────────────
-MIN_EVAL_INTERVAL_S = 0.015  # 15ms throttle (was 250ms) for near-instant impulse entry
+MIN_EVAL_INTERVAL_S = 0.005  # 5ms floor (~200 evals/s max) for zero-delay live entry
 CTX_MAX_AGE_S = 4.0
 POLY_WS_MAX_AGE_MS = 10000
 MARK_CAPTURE_WINDOW_MS = 20_000
@@ -662,7 +662,6 @@ async def execute_trade(decision: Dict[str, Any], market_prices: Dict[str, Any],
             "side": side,
             "token_id": token_id,
             "entry_price": price,
-            "paper_entry_price": price,
             "amount": amount_to_risk,
             "shares": amount_to_risk / price,
             "entry_time": datetime.now().isoformat(),
@@ -676,7 +675,6 @@ async def execute_trade(decision: Dict[str, Any], market_prices: Dict[str, Any],
             "close_price": None,
             "end_ts": end_ts,
             "mode": state["trading_mode"],
-            "kind": "regular",
         }
 
         if state["trading_mode"] == "paper":
@@ -694,7 +692,7 @@ async def execute_trade(decision: Dict[str, Any], market_prices: Dict[str, Any],
             log_message(f"LIVE trade aborted: missing token_id for side {side}")
             return "missing_token_id"
 
-        # ── Ultra-low-latency LIVE path: Rust post_order_async + FAK progressive retries ──
+        # ── Direct LIVE path: reserve slot under lock, then sign & fire immediately (0 awaits before wire) ──
         trade["live_status"] = "FILLING"
         trade["live_attempts"] = 0
         if float(state.get("live_balance") or 0.0) <= 0 and state.get("paper_balance", 0) > 0:
@@ -705,33 +703,26 @@ async def execute_trade(decision: Dict[str, Any], market_prices: Dict[str, Any],
         state["active_trades"].append(trade)
         state["last_trade_side"] = side
 
-        async def _run_live_fak():
-            try:
-                await clob_trader.execute_live_fak(
-                    trade,
-                    evaluated_price=price,
-                    state=state,
-                    log=log_message,
-                    save=save_state,
-                    broadcast=broadcast_state,
-                    telegram=send_telegram,
-                    ws_client=polymarket_clob_ws,
-                )
-            finally:
-                # If all retries failed with 0 fill, remove unfilled shell so slot is not stuck
-                if trade.get("live_status") != "FILLED" or float(trade.get("live_shares") or 0.0) <= 0:
-                    if trade in state["active_trades"]:
-                        state["active_trades"] = [t for t in state["active_trades"] if t is not trade]
-                        await asyncio.to_thread(save_state)
-                        await broadcast_state()
-                _in_flight_markets.discard(cur_mkt_id)
-
-        _fut = asyncio.ensure_future(_run_live_fak())
-        _BG_FUTURES.add(_fut)
-        _fut.add_done_callback(_BG_FUTURES.discard)
-        # Yield immediately so Rust signs (~40us) and dispatches HTTP POST before any bookkeeping
-        await asyncio.sleep(0)
-        return "entered"
+    # Lock released: execute_live_fak runs synchronously right into rust_clob.post_order_async() with ZERO delay
+    try:
+        await clob_trader.execute_live_fak(
+            trade,
+            evaluated_price=price,
+            state=state,
+            log=log_message,
+            save=save_state,
+            broadcast=broadcast_state,
+            telegram=send_telegram,
+            ws_client=polymarket_clob_ws,
+        )
+    finally:
+        if trade.get("live_status") != "FILLED" or float(trade.get("live_shares") or 0.0) <= 0:
+            if trade in state["active_trades"]:
+                state["active_trades"] = [t for t in state["active_trades"] if t is not trade]
+                await asyncio.to_thread(save_state)
+                await broadcast_state()
+        _in_flight_markets.discard(cur_mkt_id)
+    return "entered" if trade.get("live_status") == "FILLED" else "live_order_failed"
 
 async def maybe_flip_position(decision: Dict[str, Any], poly_snapshot: Dict[str, Any], time_left_min: Optional[float]):
     if not settings.FLIP_ENABLED:
@@ -1543,7 +1534,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(order_conn_keeper()),
     ]
     log_message(polybolt.status_line(settings.PRICE_STREAM))   # PATCH: price stream
-    log_message(clob_trader.fak_status_line(settings.COPY_FAK))
+    log_message(clob_trader.fak_status_line(settings.LIVE_FAK))
 
     # Pre-warm CLOB trader client, TLS connection, and live balance in background thread if private key set
     if settings.PRIVATE_KEY:
@@ -1828,7 +1819,7 @@ async def get_settings():
             "exit_max_retries": settings.EXIT_MAX_RETRIES,
             "allow_partial_fill": settings.CLOB_ALLOW_PARTIAL_FILL
         },
-        "copy_fak": fak_merged(settings.COPY_FAK),
+        "live_fak": fak_merged(settings.LIVE_FAK),
         "polymarket": {
             "series_id": settings.POLYMARKET_SERIES_ID,
             "gamma_base_url": settings.GAMMA_BASE_URL,
@@ -1852,17 +1843,6 @@ async def get_settings():
             "enabled": settings.FLIP_ENABLED,
             "min_conviction": settings.FLIP_MIN_CONVICTION,
             "min_minutes_left": settings.FLIP_MIN_MINUTES_LEFT
-        },
-        "capital_extractor": {
-            "enabled": settings.AUTO_WITHDRAW_ENABLED,
-            "trigger_balance": settings.WITHDRAW_TRIGGER_BALANCE,
-            "withdraw_amount": settings.WITHDRAW_AMOUNT,
-            "withdraw_address": settings.WITHDRAW_ADDRESS,
-            "recipient_address": settings.WITHDRAW_ADDRESS,
-            "auto_resume": settings.WITHDRAW_AUTO_RESUME,
-            "auto_resume_after_withdrawal": settings.WITHDRAW_AUTO_RESUME,
-            "resume_after": settings.WITHDRAW_RESUME_AFTER,
-            "default_destination": clob_trader.get_eoa_address() or ""
         },
         "telegram": {
             "enabled": settings.TELEGRAM_ENABLED,
@@ -1891,15 +1871,15 @@ async def post_settings(new_settings: Dict[str, Any]):
         settings.PRIVATE_KEY = ""
         new_settings["private_key"] = ""
 
-    if "copy_fak" in new_settings and isinstance(new_settings["copy_fak"], dict):
+    if "live_fak" in new_settings and isinstance(new_settings["live_fak"], dict):
         try:
-            norm_cf = fak_normalize(new_settings["copy_fak"], settings.COPY_FAK)
-            settings.COPY_FAK = norm_cf
+            norm_cf = fak_normalize(new_settings["live_fak"], settings.LIVE_FAK)
+            settings.LIVE_FAK = norm_cf
             settings.COPY_RETRY_INTERVAL_MS = int(norm_cf.get("retry_interval_ms", 100))
             settings.COPY_MAX_RETRIES = int(norm_cf.get("max_retries", 5))
-            new_settings["copy_fak"] = norm_cf
+            new_settings["live_fak"] = norm_cf
         except ValueError as e:
-            return JSONResponse({"status": "error", "error": f"invalid_copy_fak: {e}"}, status_code=400)
+            return JSONResponse({"status": "error", "error": f"invalid_live_fak: {e}"}, status_code=400)
 
     # Unmask secrets BEFORE merging and writing config.json so masked placeholders never corrupt disk
     if isinstance(new_settings.get("live"), dict):
@@ -2004,17 +1984,6 @@ async def post_settings(new_settings: Dict[str, Any]):
             new_settings.setdefault("chainlink", {})["alchemy_api_key"] = ak
         elif ak:
             lv["alchemy_api_key"] = settings.ALCHEMY_API_KEY
-
-    if "capital_extractor" in new_settings:
-        ce = new_settings["capital_extractor"]
-        if "enabled" in ce: settings.AUTO_WITHDRAW_ENABLED = bool(ce["enabled"])
-        if "trigger_balance" in ce: settings.WITHDRAW_TRIGGER_BALANCE = float(ce["trigger_balance"])
-        if "withdraw_amount" in ce: settings.WITHDRAW_AMOUNT = float(ce["withdraw_amount"])
-        addr = ce.get("withdraw_address") if "withdraw_address" in ce else ce.get("recipient_address")
-        if addr is not None: settings.WITHDRAW_ADDRESS = str(addr).strip()
-        auto_res = ce.get("auto_resume_after_withdrawal") if "auto_resume_after_withdrawal" in ce else ce.get("auto_resume")
-        if auto_res is not None: settings.WITHDRAW_AUTO_RESUME = bool(auto_res)
-        if "resume_after" in ce: settings.WITHDRAW_RESUME_AFTER = str(ce["resume_after"]).strip()
 
     if "telegram" in new_settings:
         tg = new_settings["telegram"]

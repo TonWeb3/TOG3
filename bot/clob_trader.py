@@ -1044,7 +1044,7 @@ class ClobTrader:
             from polymarket_apis.types.clob_types import OrderType
             slip = slippage if slippage is not None else settings.CLOB_MAX_SLIPPAGE
             limit = min(0.99, float(price) + slip) if price and price > 0 else 0
-            cfg_fak = getattr(settings, "COPY_FAK", {}) or {}
+            cfg_fak = getattr(settings, "LIVE_FAK", {}) or {}
             cfg_fak_on = bool(cfg_fak.get("enabled", True)) if isinstance(cfg_fak, dict) else False
             cfg_ot = str(cfg_fak.get("order_type") or "").upper() if cfg_fak_on else ""
             default_ot = OrderType.FAK if getattr(settings, "CLOB_ALLOW_PARTIAL_FILL", True) else OrderType.FOK
@@ -1742,7 +1742,7 @@ class ClobTrader:
     @staticmethod
     def fak_status_line(cfg: Optional[Dict[str, Any]] = None) -> str:
         from .config import fak_merged
-        c = fak_merged(cfg if cfg is not None else getattr(settings, "COPY_FAK", None))
+        c = fak_merged(cfg if cfg is not None else getattr(settings, "LIVE_FAK", None))
         otype = str(c.get("order_type") or "FAK").upper()
         fee_str = f", count fee ({c['fee_rate']*100:.0f}%)" if c["count_fee"] else ""
         stake_str = f"stake {c['stake_pct']:.0f}% balance" if c.get("stake_pct", 0) > 0 else "stake from Risk Management"
@@ -1950,15 +1950,15 @@ class ClobTrader:
         if trade.get("status") != "OPEN" or trade.get("live_status") != "FILLING":
             return
 
-        cfg = fak_merged(getattr(settings, "COPY_FAK", None))
+        cfg = fak_merged(getattr(settings, "LIVE_FAK", None))
         otype = str(cfg.get("order_type") or "FAK").strip().upper()
         if otype not in ("FAK", "FOK"):
             otype = "FAK"
         side, token_id, slug = trade.get("side"), trade.get("token_id"), trade.get("market_slug")
-        paper = float(trade.get("paper_entry_price") or evaluated_price or 0.0)
+        quote_px = float(evaluated_price or trade.get("entry_price") or 0.0)
 
-        if not token_id or paper <= 0:
-            trade["live_status"], trade["copy_status"] = "FAILED", f"{otype}_FAILED"
+        if not token_id or quote_px <= 0:
+            trade["live_status"] = "FAILED"
             trade["live_error"] = "missing token_id or entry price"
             log(f"LIVE entry aborted for {slug}: missing token_id or price")
             return
@@ -1977,7 +1977,7 @@ class ClobTrader:
             pre = float(state.get("precomputed_live_stake") or 0.0)
             target_usd = pre if pre > 0 else self.bot_stake(initial_balance)
 
-        current_ask = paper
+        current_ask = quote_px
         limit = None
         last_failed_limit = None
         total_filled_shares = 0.0
@@ -1986,12 +1986,8 @@ class ClobTrader:
         try:
             while trade.get("status") == "OPEN" and trade.get("live_status") in ("FILLING", "FILLED"):
                 if trade.get("end_ts") and time.time() >= float(trade["end_ts"]):
-                    if total_filled_shares > 0:
-                        trade["live_status"] = "FILLED"
-                        is_p = total_filled_usd < target_usd * 0.99
-                        trade["copy_status"] = f"{otype}_PARTIAL" if is_p else f"{otype}_FILLED"
-                    else:
-                        trade["live_status"], trade["copy_status"] = "TIMEOUT", f"{otype}_TOO_LATE"
+                    trade["live_status"] = "FILLED" if total_filled_shares > 0 else "TIMEOUT"
+                    if total_filled_shares <= 0:
                         log(f"LIVE entry stopped for {slug}: window expired")
                     break
 
@@ -2000,17 +1996,15 @@ class ClobTrader:
                 if attempt_num > max_attempts:
                     if total_filled_shares > 0:
                         trade["live_status"] = "FILLED"
-                        is_p = total_filled_usd < target_usd * 0.99
-                        trade["copy_status"] = f"{otype}_PARTIAL" if is_p else f"{otype}_FILLED"
                         log(f"LIVE max retries ({max_attempts}): covered ${total_filled_usd:.2f}/${target_usd:.2f} ({total_filled_shares:.2f} shs)")
                     else:
-                        trade["live_status"], trade["copy_status"] = "TIMEOUT", f"{otype}_MAX_RETRIES"
+                        trade["live_status"] = "TIMEOUT"
                         log(f"LIVE max retries ({max_attempts}) reached for {slug} without fill")
                     break
 
                 # Attempt #1 uses 0ms RAM ask; retries refresh live ask from WS / CLOB
-                if attempt_num == 1 and paper > 0:
-                    current_ask = paper
+                if attempt_num == 1 and quote_px > 0:
+                    current_ask = quote_px
                 else:
                     current_ask = None
                     if ws_client:
@@ -2029,7 +2023,7 @@ class ClobTrader:
                         except Exception:
                             pass
                     if not current_ask or current_ask <= 0:
-                        current_ask = paper or 0.50
+                        current_ask = quote_px or 0.50
 
                 extra_slip = min(0.08, (attempt_num - 1) * 0.015)
                 limit = self._fak_order_price(current_ask, cfg, extra_slip=extra_slip)
@@ -2085,7 +2079,7 @@ class ClobTrader:
 
                 if cur_filled and cur_shares > 0 and cur_usd > 0:
                     last_failed_limit = None
-                    fee = self._book_fak_fill(trade, cur_shares, cur_usd, state=state, paper=paper, cfg=cfg, target_usd=target_usd)
+                    fee = self._book_fak_fill(trade, cur_shares, cur_usd, state=state, paper=quote_px, cfg=cfg, target_usd=target_usd)
                     total_filled_shares += cur_shares
                     total_filled_usd += cur_usd
 

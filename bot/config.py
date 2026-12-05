@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     # ── FAK & Entry Retries ─────────────────────────────────────────────────────
     COPY_RETRY_INTERVAL_MS: int = 100
     COPY_MAX_RETRIES: int = 5
-    COPY_FAK: Dict[str, Any] = {}
+    LIVE_FAK: Dict[str, Any] = {}
 
     SYMBOL: str = "BTCUSDT"
     BINANCE_BASE_URL: str = "https://api.binance.com"
@@ -403,7 +403,7 @@ def fak_merged(cfg: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 def fak_normalize(cfg: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     if not isinstance(cfg, dict):
-        raise ValueError("copy_fak settings must be an object")
+        raise ValueError("live_fak settings must be an object")
     target = dict(fak_merged(base) if base else FAK_DEFAULTS)
     out: Dict[str, Any] = {}
     if "order_type" in cfg:
@@ -432,7 +432,7 @@ def load_settings():
         base_settings.PRICE_STREAM = _polybolt.merged({})
     except Exception:
         base_settings.PRICE_STREAM = {}
-    base_settings.COPY_FAK = dict(FAK_DEFAULTS)
+    base_settings.LIVE_FAK = dict(FAK_DEFAULTS)
     config_path = CONFIG_PATH if os.path.exists(CONFIG_PATH) else "config.json"
     if os.path.exists(config_path):
         try:
@@ -476,13 +476,13 @@ def load_settings():
                 except Exception:
                     pass
 
-            if "copy_fak" in config_data:
+            if "live_fak" in config_data:
                 try:
-                    base_settings.COPY_FAK = fak_normalize(config_data["copy_fak"])
-                    base_settings.COPY_RETRY_INTERVAL_MS = int(base_settings.COPY_FAK.get("retry_interval_ms", 100))
-                    base_settings.COPY_MAX_RETRIES = int(base_settings.COPY_FAK.get("max_retries", 5))
+                    base_settings.LIVE_FAK = fak_normalize(config_data["live_fak"])
+                    base_settings.COPY_RETRY_INTERVAL_MS = int(base_settings.LIVE_FAK.get("retry_interval_ms", 100))
+                    base_settings.COPY_MAX_RETRIES = int(base_settings.LIVE_FAK.get("max_retries", 5))
                 except Exception as e:
-                    print(f"Warning: Failed to load copy_fak config: {e}")
+                    print(f"Warning: Failed to load live_fak config: {e}")
 
             if "relayer" in config_data:
                 rl = config_data["relayer"]
@@ -540,17 +540,6 @@ def load_settings():
                 if "enabled" in flip: base_settings.FLIP_ENABLED = bool(flip["enabled"])
                 if "min_conviction" in flip: base_settings.FLIP_MIN_CONVICTION = float(flip["min_conviction"])
                 if "min_minutes_left" in flip: base_settings.FLIP_MIN_MINUTES_LEFT = float(flip["min_minutes_left"])
-
-            if "capital_extractor" in config_data:
-                ce = config_data["capital_extractor"]
-                if "enabled" in ce: base_settings.AUTO_WITHDRAW_ENABLED = bool(ce["enabled"])
-                if "trigger_balance" in ce: base_settings.WITHDRAW_TRIGGER_BALANCE = float(ce["trigger_balance"])
-                if "withdraw_amount" in ce: base_settings.WITHDRAW_AMOUNT = float(ce["withdraw_amount"])
-                addr = ce.get("withdraw_address") if "withdraw_address" in ce else ce.get("recipient_address")
-                if addr is not None: base_settings.WITHDRAW_ADDRESS = str(addr).strip()
-                auto_res = ce.get("auto_resume_after_withdrawal") if "auto_resume_after_withdrawal" in ce else ce.get("auto_resume")
-                if auto_res is not None: base_settings.WITHDRAW_AUTO_RESUME = bool(auto_res)
-                if "resume_after" in ce: base_settings.WITHDRAW_RESUME_AFTER = str(ce["resume_after"]).strip()
 
             if "telegram" in config_data:
                 tg = config_data["telegram"]

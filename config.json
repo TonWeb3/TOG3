@@ -13,7 +13,7 @@
     "exit_max_retries": 3,
     "allow_partial_fill": true
   },
-  "copy_fak": {
+  "live_fak": {
     "enabled": true,
     "order_type": "FAK",
     "cap_cents": 5.0,
@@ -27,14 +27,6 @@
   },
   "relayer": {
     "api_key": ""
-  },
-  "capital_extractor": {
-    "enabled": false,
-    "trigger_balance": 200.0,
-    "withdraw_amount": 100.0,
-    "recipient_address": "",
-    "auto_resume": true,
-    "resume_after": "flat"
   },
   "telegram": {
     "enabled": false,

@@ -116,7 +116,7 @@
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
                     <div>
                         <label class="block text-gray-400 text-xs sm:text-sm mb-2 uppercase font-bold tracking-wider">Order Type</label>
-                        <select x-model="form.copy_fak.order_type" class="w-full bg-gray-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 transition">
+                        <select x-model="form.live_fak.order_type" class="w-full bg-gray-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 transition">
                             <option value="FAK">FAK (Fill-And-Kill — partial fills allowed)</option>
                             <option value="FOK">FOK (Fill-Or-Kill — all or nothing)</option>
                         </select>
@@ -124,29 +124,29 @@
                     </div>
                     <div>
                         <label class="block text-gray-400 text-xs sm:text-sm mb-2 uppercase font-bold tracking-wider">Max Entry Retries</label>
-                        <input type="number" step="1" min="1" max="20" x-model.number="form.copy_fak.max_retries" class="w-full bg-gray-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 transition">
+                        <input type="number" step="1" min="1" max="20" x-model.number="form.live_fak.max_retries" class="w-full bg-gray-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 transition">
                         <p class="text-[10px] text-gray-500 mt-2 italic">Progressive +1.5¢ sweep per retry (up to +8¢ extra).</p>
                     </div>
                     <div>
                         <label class="block text-gray-400 text-xs sm:text-sm mb-2 uppercase font-bold tracking-wider">Retry Interval (ms)</label>
-                        <input type="number" step="10" min="10" max="5000" x-model.number="form.copy_fak.retry_interval_ms" class="w-full bg-gray-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 transition">
+                        <input type="number" step="10" min="10" max="5000" x-model.number="form.live_fak.retry_interval_ms" class="w-full bg-gray-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 transition">
                         <p class="text-[10px] text-gray-500 mt-2 italic">Delay between retries (default 100ms for fast fills).</p>
                     </div>
                     <div>
                         <label class="block text-gray-400 text-xs sm:text-sm mb-2 uppercase font-bold tracking-wider">Base Slippage Cap (¢)</label>
-                        <input type="number" step="0.5" min="0" max="99" x-model.number="form.copy_fak.cap_cents" class="w-full bg-gray-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 transition">
+                        <input type="number" step="0.5" min="0" max="99" x-model.number="form.live_fak.cap_cents" class="w-full bg-gray-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 transition">
                     </div>
                     <div>
                         <label class="block text-gray-400 text-xs sm:text-sm mb-2 uppercase font-bold tracking-wider">High-Price Cap (¢)</label>
-                        <input type="number" step="0.5" min="0" max="99" x-model.number="form.copy_fak.high_cap_cents" class="w-full bg-gray-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 transition">
+                        <input type="number" step="0.5" min="0" max="99" x-model.number="form.live_fak.high_cap_cents" class="w-full bg-gray-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 transition">
                     </div>
                     <div>
                         <label class="block text-gray-400 text-xs sm:text-sm mb-2 uppercase font-bold tracking-wider">High-Cap Threshold</label>
-                        <input type="number" step="0.01" min="0.01" max="1" x-model.number="form.copy_fak.high_from_price" class="w-full bg-gray-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 transition">
+                        <input type="number" step="0.01" min="0.01" max="1" x-model.number="form.live_fak.high_from_price" class="w-full bg-gray-700 border-none rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 transition">
                     </div>
                 </div>
                 <label class="flex items-center gap-2 mt-4">
-                    <input type="checkbox" x-model="form.copy_fak.count_fee" class="w-4 h-4">
+                    <input type="checkbox" x-model="form.live_fak.count_fee" class="w-4 h-4">
                     <span class="text-xs text-gray-300">Account for Polymarket taker fee (5%) in live balance &amp; fill cost</span>
                 </label>
             </div>
@@ -470,9 +470,8 @@
                     trading: { symbol: '', risk_type: 'percent', risk_value: 10 },
                     ev: { ev_threshold: 0.04, min_prob: 0.55, min_book_liquidity_usd: 20.0 },
                     live: { funder_address: '', order_signer: 'auto', relayer_api_key: '', alchemy_api_key: '', max_slippage: 0.05 },
-                    copy_fak: { enabled: true, order_type: 'FAK', cap_cents: 5.0, high_cap_cents: 5.0, high_from_price: 0.55, stake_pct: 0.0, max_retries: 5, retry_interval_ms: 100, count_fee: true, fee_rate: 0.05 },
+                    live_fak: { enabled: true, order_type: 'FAK', cap_cents: 5.0, high_cap_cents: 5.0, high_from_price: 0.55, stake_pct: 0.0, max_retries: 5, retry_interval_ms: 100, count_fee: true, fee_rate: 0.05 },
                     flip: { enabled: false, min_conviction: 0.80, min_minutes_left: 9.0 },
-                    capital_extractor: { enabled: false, trigger_balance: 2000, withdraw_amount: 1000, withdraw_address: '', auto_resume_after_withdrawal: true, resume_after: 'submitted', default_destination: '' },
                     telegram: { enabled: false, bot_token: '', trigger_balance: 200 }
                 },
                 message: '',
@@ -500,8 +499,7 @@
                         ]);
                         // Merge onto the defaults so a section the server omits still has
                         // an object behind it — x-model on an undefined branch throws.
-                        for (const k of ['polymarket', 'trading', 'ev', 'live', 'copy_fak', 'flip',
-                                         'capital_extractor', 'telegram']) {
+                        for (const k of ['polymarket', 'trading', 'ev', 'live', 'live_fak', 'flip', 'telegram']) {
                             res[k] = Object.assign({}, this.form[k], res[k] || {});
                         }
                         this.form = res;
